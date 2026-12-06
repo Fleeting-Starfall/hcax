@@ -739,6 +739,7 @@ func pack(inputs []string, outPath, mode string, excl []string, precise bool) {
 	// - otherwise (small/medium lzma2): single-stream full trial, reading the solid
 	//   stream back into memory (<64MiB, safe).
 	var frame []byte
+	cmFrames := false
 	if be.spec.backend == "zstd" {
 		if compSolidSize > 0 {
 			if _, e := csf.Seek(0, io.SeekStart); e != nil {
@@ -773,7 +774,7 @@ func pack(inputs []string, outPath, mode string, excl []string, precise bool) {
 				trainDict = be.trainDict
 			}
 		}
-	} else if be.spec.mmt && nComp > 1 && compSolidSize >= mmtMinBytes {
+	} else if be.spec.mmt && workers() > 1 && nComp > 1 && compSolidSize >= mmtMinBytes {
 		if os.Getenv("HCAX_T") != "" {
 			fmt.Fprintf(os.Stderr, "[t] -> mmt path G=%d\n", runtime.NumCPU())
 		}
@@ -800,7 +801,14 @@ func pack(inputs []string, outPath, mode string, excl []string, precise bool) {
 				fatal("read solid stream: %v", err)
 			}
 		}
-		frame = be.compressLZMA2Best(solidData) // small/medium: trial pb=2/4 on the full stream, reuse the winner
+		if spec.backend == "cm" && workerLimit > 1 && compSolidSize >= cmParallelMinBytes {
+			// CM is serial; split the solid stream into independent frames and encode
+			// them in parallel. Model reset per segment costs a little ratio.
+			frame = cmCompressParallel(solidData, workers())
+			cmFrames = true
+		} else {
+			frame = be.compressLZMA2Best(solidData) // small/medium: trial pb=2/4 on the full stream, reuse the winner
+		}
 		if os.Getenv("HCAX_T") != "" {
 			fmt.Fprintf(os.Stderr, "[t] compressLZMA2Best %v\n", time.Since(t0))
 		}
@@ -828,7 +836,7 @@ func pack(inputs []string, outPath, mode string, excl []string, precise bool) {
 		h := hashReader(rsf)
 		copy(rawHash[:], h[:8])
 	}
-	wv := writeVer(fileEntries, precise)
+	wv := writeVer(fileEntries, precise, cmFrames)
 	metaRaw := serializeMeta(chunkMetas, fileEntries, solidHash, rawHash, wv)
 	metaFrame := be.compress(metaRaw)
 

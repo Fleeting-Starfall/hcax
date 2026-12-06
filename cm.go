@@ -12,7 +12,11 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"sync"
 )
+
+// cmParallelMinBytes: below this, CM startup/reset overhead outweighs parallelism.
+const cmParallelMinBytes = 4 << 20
 
 // ---------------- binary arithmetic coder ----------------
 type arEnc struct {
@@ -448,19 +452,53 @@ func cmCompress(data []byte) []byte {
 // streaming — writing to w avoids keeping the full output in memory (needed on the
 // unpack side when writing to a temp file).
 func cmDecompressTo(w io.Writer, frame []byte, maxOut int64) error {
-	if len(frame) < 9 || frame[0] != 1 {
-		fatal("cm frame format error")
+	if len(frame) == 0 {
+		return fmt.Errorf("cm frame format error")
 	}
-	n := binary.LittleEndian.Uint64(frame[1:9])
-	// These 8 header bytes come from the archive. CM bit-by-bit decoding has no natural
-	// end marker — after the input is exhausted the decoder keeps reading zeros, so this
-	// length is the only termination condition. If corrupted to a huge value, decoding
-	// runs forever: a damaged text archive used to hang `hcax list` permanently (one CPU
-	// pegged, stack stuck in cmCodec.update). zstd/lzma2 have end-of-stream markers and
-	// are immune — only CM needs this guard.
+	switch frame[0] {
+	case 1: // legacy single frame: 1B version + 8B uncompressed length + payload
+		if len(frame) < 9 {
+			return fmt.Errorf("cm frame format error")
+		}
+		n := binary.LittleEndian.Uint64(frame[1:9])
+		return cmDecodePayloadTo(w, frame[9:], n, maxOut)
+	case 2: // parallel groups: repeated [2, n(8), clen(4), payload]
+		total := int64(0)
+		for pos := 0; pos < len(frame); {
+			if pos+13 > len(frame) || frame[pos] != 2 {
+				return fmt.Errorf("cm frame format error")
+			}
+			n := binary.LittleEndian.Uint64(frame[pos+1 : pos+9])
+			clen := int(binary.LittleEndian.Uint32(frame[pos+9 : pos+13]))
+			pos += 13
+			if clen < 0 || pos+clen > len(frame) {
+				return fmt.Errorf("cm frame truncated")
+			}
+			remaining := int64(0)
+			if maxOut > 0 {
+				remaining = maxOut - total
+				if remaining < 0 {
+					remaining = 0
+				}
+			}
+			if err := cmDecodePayloadTo(w, frame[pos:pos+clen], n, remaining); err != nil {
+				return err
+			}
+			total += int64(n)
+			pos += clen
+		}
+		return nil
+	default:
+		return fmt.Errorf("cm frame format error")
+	}
+}
+
+// cmDecodePayloadTo decodes one CM payload. n is the untrusted declared output length;
+// maxOut bounds it (0 = caller has no exact bound, keep the loose absolute cap).
+func cmDecodePayloadTo(w io.Writer, payload []byte, n uint64, maxOut int64) error {
 	limit := maxOut
 	if limit <= 0 {
-		limit = 1 << 31 // loose fallback when the caller cannot give an exact bound (old formats)
+		limit = 1 << 31
 	}
 	if n > uint64(limit) {
 		return fmt.Errorf("cm frame declares %d bytes, over the %d bound (corrupt archive)", n, limit)
@@ -470,7 +508,7 @@ func cmDecompressTo(w io.Writer, frame []byte, maxOut int64) error {
 	}
 	c := newCMCodec()
 	c.dec = &arDec{}
-	c.dec.init(frame[9:])
+	c.dec.init(payload)
 	c.c0 = 1
 	var buf [64 << 10]byte
 	bn := 0
@@ -499,9 +537,64 @@ func cmDecompressTo(w io.Writer, frame []byte, maxOut int64) error {
 	return nil
 }
 
-// maxOut: the caller's known expected output bound (metaRawLen in metadata, or the sum
-// of uncomp sizes in a solid stream). The CM frame length field is untrusted; without a
-// bound the decoder runs forever — see cmDecompressTo.
+// cmCompressParallel splits data into up to groups contiguous segments and compresses
+// each with an independent CM model, in parallel. Resetting the model at segment
+// boundaries costs a little ratio, but turns the otherwise serial CM encoder into a
+// multi-core one for large text streams. Frames are self-delimiting (format v2).
+func cmCompressParallel(data []byte, groups int) []byte {
+	if groups < 2 || len(data) == 0 {
+		return cmCompress(data)
+	}
+	seg := (len(data) + groups - 1) / groups
+	if seg < 256<<10 {
+		seg = 256 << 10
+	}
+	type result struct {
+		idx   int
+		frame []byte
+	}
+	ch := make(chan result, groups)
+	var wg sync.WaitGroup
+	n := 0
+	for off := 0; off < len(data); off += seg {
+		end := off + seg
+		if end > len(data) {
+			end = len(data)
+		}
+		idx := n
+		n++
+		wg.Add(1)
+		go func(idx, off, end int) {
+			defer wg.Done()
+			part := cmCompress(data[off:end])
+			if len(part) < 9 {
+				ch <- result{idx: idx}
+				return
+			}
+			payload := part[9:]
+			hdr := make([]byte, 13)
+			hdr[0] = 2
+			binary.LittleEndian.PutUint64(hdr[1:9], uint64(end-off))
+			binary.LittleEndian.PutUint32(hdr[9:13], uint32(len(payload)))
+			ch <- result{idx: idx, frame: append(hdr, payload...)}
+		}(idx, off, end)
+	}
+	wg.Wait()
+	close(ch)
+	parts := make([][]byte, n)
+	for r := range ch {
+		parts[r.idx] = r.frame
+	}
+	out := make([]byte, 0, len(data)/2)
+	for _, part := range parts {
+		if len(part) == 0 {
+			return cmCompress(data) // defensive: fall back to single frame
+		}
+		out = append(out, part...)
+	}
+	return out
+}
+
 func cmDecompress(frame []byte, maxOut int64) []byte {
 	var out bytes.Buffer
 	if err := cmDecompressTo(&out, frame, maxOut); err != nil {
