@@ -24,7 +24,7 @@
 ## 1. Quick Start
 
 ```bash
-# Pack (default: best mode)
+# Pack (默认自动：有系统 xz 用 max，否则 best)
 hcax pack out.hcax <file-or-dir>...
 
 # Choose a mode
@@ -115,7 +115,7 @@ Quick reference:
 hcax pack <out.hcax> <file-or-dir...> [-m mode] [-j N] [--exclude glob]... [-T]
 ```
 
-- `-m fast|best|max|ultra|text` (default `best`)
+- `-m fast|best|max|ultra|text`（默认自动：有系统 `xz` 时用 `max`，否则 `best`）
 - `-j N` / `--threads N`: max 模式的并行组数（默认 NumCPU，最多 8；`-j 1` = 单流最高压缩率）
 - `--exclude <glob>`: repeatable. Matched against full path / path relative to pack root / any path
   segment. Excluded directories are skipped entirely (no traversal).

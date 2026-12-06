@@ -3,13 +3,14 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strconv"
 )
 
 func usage() {
 	fmt.Println("hcax - high-ratio lossless archiver (pure Go: dedup + solid streams + random-access extract + preprocessing + raw storage)")
 	fmt.Println("usage:")
-	fmt.Println("  hcax pack <out.hcax> <file-or-dir...> -m fast|best|max|ultra|text [--exclude glob]...")
+	fmt.Println("  hcax pack <out.hcax> <file-or-dir...> [-m fast|best|max|ultra|text] [--exclude glob]...")
 	fmt.Println("    fast   : zstd-3, fastest")
 	fmt.Println("    best   : zstd-19 + trained dictionary (similar files) + light preprocessing; fast with good ratio")
 	fmt.Println("    max    : lzma2 (system xz, extreme params) + adaptive preprocessing + parallel groups; best all-round")
@@ -26,6 +27,16 @@ func usage() {
 	fmt.Println("  hcax info <in.hcax>   # container layout (version/section sizes/chunk counts)")
 }
 
+// defaultMode picks the best default for this machine: max needs the system xz
+// command; without it, max silently falls back to pure-Go lzma2 with a worse ratio,
+// while best (zstd) is self-contained.
+func defaultMode() string {
+	if _, err := exec.LookPath("xz"); err == nil {
+		return "max"
+	}
+	return "best"
+}
+
 func main() {
 	if len(os.Args) < 2 {
 		usage()
@@ -34,7 +45,7 @@ func main() {
 	cmd := os.Args[1]
 	switch cmd {
 	case "pack":
-		mode := "best"
+		mode := ""
 		var out string
 		var inputs []string
 		var excl []string
@@ -76,6 +87,9 @@ func main() {
 		}
 		if out == "" || len(inputs) == 0 {
 			fatal("pack needs an output and an input")
+		}
+		if mode == "" {
+			mode = defaultMode()
 		}
 		pack(inputs, out, mode, excl, precise)
 	case "unpack":
