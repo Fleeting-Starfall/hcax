@@ -56,3 +56,30 @@ func TestWriteVerCMFrames(t *testing.T) {
 		t.Fatalf("writeVer(default) bumped to CM frames")
 	}
 }
+
+func TestCMParallelDecodeRoundtrip(t *testing.T) {
+	data := bytes.Repeat([]byte("hcax parallel CM decode 0123456789\n"), 60000)
+	frame := cmCompressParallel(data, 4)
+	out, ok, err := cmDecompressParallel(frame, int64(len(data)), 4)
+	if err != nil || !ok {
+		t.Fatalf("parallel decode ok=%v err=%v", ok, err)
+	}
+	if !bytes.Equal(out, data) {
+		t.Fatal("parallel decode mismatch")
+	}
+	if _, _, err := cmDecompressParallel(frame, int64(len(data)-1), 4); err == nil {
+		t.Fatal("parallel decode accepted an over-bound frame")
+	}
+	single := cmCompress(data)
+	if _, ok, err := cmDecompressParallel(single, int64(len(data)), 4); err != nil || ok {
+		t.Fatalf("single frame should fall back: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestCMParallelDecodeCorrupt(t *testing.T) {
+	data := bytes.Repeat([]byte("corrupt frame test"), 40000)
+	frame := cmCompressParallel(data, 2)
+	if _, _, err := cmDecompressParallel(frame[:len(frame)-1], int64(len(data)), 2); err == nil {
+		t.Fatal("truncated CM frame decoded without error")
+	}
+}

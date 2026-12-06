@@ -49,6 +49,9 @@ machine (±20%), so treat them as indicative.
   compatibility, use hcax when ratio matters.
 - **`text -j N`** (opt-in parallel CM frames): 9.8 MB man pages went from 32.3s
   (17.60%) to 22.3s (18.34%, `-j 2`) / 16.6s (18.99%, `-j 4`) / 9.3s (19.95%, `-j 8`);
-  decoding is still serial. Default stays single-stream because the ratio loss is real.
+  decoding used to be serial; with parallel CM decoding the same archive unpacks
+  in 9–11s instead of 33s (4 groups), and an 8-group archive in 14s instead of 27s
+  (decode is capped at 4 concurrent CM models; more thrashes memory). Default stays single-stream because the ratio
+  loss is real.
 - **Small files**: per-archive metadata dominates (a 33 B file becomes 162 B); this is
   normal container overhead, not a compression bug.

@@ -626,11 +626,17 @@ func (b *backend) decompress(frame []byte, maxOut int64) []byte {
 func (b *backend) decompressReader(r io.Reader, maxOut int64) (io.Reader, func(), error) {
 	switch b.spec.backend {
 	case "cm":
-		// CM needs the whole compressed frame first (self-describing length head), output is streaming:
-		// pipe cmDecompressTo's output into a reader; memory stays at one 64KiB buffer.
+		// CM needs the whole compressed frame first (self-describing length head).
 		frame, err := io.ReadAll(r)
 		if err != nil {
 			return nil, nil, err
+		}
+		// v13+ text archives store independent CM frames; decode them on all cores
+		// when the total output is comfortably bounded, otherwise stream serially.
+		if out, ok, perr := cmDecompressParallel(frame, maxOut, workers()); perr != nil {
+			return nil, nil, perr
+		} else if ok {
+			return bytes.NewReader(out), func() {}, nil
 		}
 		pr, pw := io.Pipe()
 		go func() {

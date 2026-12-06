@@ -537,6 +537,108 @@ func cmDecodePayloadTo(w io.Writer, payload []byte, n uint64, maxOut int64) erro
 	return nil
 }
 
+// cmDecodeMemoryCap bounds the parallel-decoder working set. Above it we fall back
+// to the streaming serial decoder rather than allocating the whole output.
+const cmDecodeMemoryCap = 256 << 20
+
+// cmDecodeMaxWorkers caps concurrent CM models. Each codec carries large context
+// tables, so 8 concurrent decoders thrash memory on a 9.8MB/8-frame archive
+// (measured 33s with 8 vs 9s with 4); 4 is the sweet spot.
+const cmDecodeMaxWorkers = 4
+
+type cmSegment struct {
+	n       uint64
+	payload []byte
+}
+
+func parseCMFrames(frame []byte) ([]cmSegment, error) {
+	if len(frame) == 0 {
+		return nil, fmt.Errorf("cm frame format error")
+	}
+	if frame[0] == 1 {
+		if len(frame) < 9 {
+			return nil, fmt.Errorf("cm frame format error")
+		}
+		return []cmSegment{{binary.LittleEndian.Uint64(frame[1:9]), frame[9:]}}, nil
+	}
+	if frame[0] != 2 {
+		return nil, fmt.Errorf("cm frame format error")
+	}
+	var segs []cmSegment
+	for pos := 0; pos < len(frame); {
+		if pos+13 > len(frame) || frame[pos] != 2 {
+			return nil, fmt.Errorf("cm frame format error")
+		}
+		n := binary.LittleEndian.Uint64(frame[pos+1 : pos+9])
+		clen := int(binary.LittleEndian.Uint32(frame[pos+9 : pos+13]))
+		pos += 13
+		if clen < 0 || pos+clen > len(frame) {
+			return nil, fmt.Errorf("cm frame truncated")
+		}
+		segs = append(segs, cmSegment{n, frame[pos : pos+clen]})
+		pos += clen
+	}
+	if len(segs) == 0 {
+		return nil, fmt.Errorf("cm frame format error")
+	}
+	return segs, nil
+}
+
+// cmDecompressParallel decodes v2 multi-frame CM data on multiple cores.
+// It returns ok=false when the frame is legacy/single, too small to be worth it,
+// or larger than cmDecodeMemoryCap, so the caller can use the streaming decoder.
+func cmDecompressParallel(frame []byte, maxOut int64, workerCount int) ([]byte, bool, error) {
+	segs, err := parseCMFrames(frame)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(segs) < 2 || workerCount < 2 {
+		return nil, false, nil
+	}
+	if workerCount > cmDecodeMaxWorkers {
+		workerCount = cmDecodeMaxWorkers
+	}
+	var total uint64
+	for _, seg := range segs {
+		total += seg.n
+		if maxOut > 0 && total > uint64(maxOut) {
+			return nil, false, fmt.Errorf("cm frames declare %d bytes, over the %d bound (corrupt archive)", total, maxOut)
+		}
+	}
+	if total > cmDecodeMemoryCap || total > uint64(int(^uint(0)>>1)) {
+		return nil, false, nil
+	}
+	outs := make([][]byte, len(segs))
+	errs := make([]error, len(segs))
+	sem := make(chan struct{}, workerCount)
+	var wg sync.WaitGroup
+	for i := range segs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			var buf bytes.Buffer
+			errs[i] = cmDecodePayloadTo(&buf, segs[i].payload, segs[i].n, int64(segs[i].n))
+			if errs[i] == nil {
+				outs[i] = buf.Bytes()
+			}
+		}(i)
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	out := make([]byte, 0, int(total))
+	for i := range outs {
+		out = append(out, outs[i]...)
+		outs[i] = nil
+	}
+	return out, true, nil
+}
+
 // cmCompressParallel splits data into up to groups contiguous segments and compresses
 // each with an independent CM model, in parallel. Resetting the model at segment
 // boundaries costs a little ratio, but turns the otherwise serial CM encoder into a
