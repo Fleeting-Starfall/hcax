@@ -773,7 +773,7 @@ func pack(inputs []string, outPath, mode string, excl []string, precise bool) {
 				trainDict = be.trainDict
 			}
 		}
-	} else if be.spec.mmt && nComp > 1 && compSolidSize >= mmtMinBytes {
+	} else if be.spec.mmt && workers() > 1 && nComp > 1 && compSolidSize >= mmtMinBytes {
 		if os.Getenv("HCAX_T") != "" {
 			fmt.Fprintf(os.Stderr, "[t] -> mmt path G=%d\n", runtime.NumCPU())
 		}

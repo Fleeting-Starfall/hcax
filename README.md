@@ -82,7 +82,7 @@ Verify: `hcax` should print usage from anywhere.
 | Your data | Mode | Why |
 |---|---|---|
 | Whole folder / directory tree | `text` or `max` | Metadata compressed too; better ratio than 7z |
-| Text / code / logs / JSON | `text` | Predictive modeling; 8–16% better than xz |
+| Text / logs / JSON（非重复文本） | `text` | Predictive modeling; 8–16% better than xz（大型代码库请用 `max`，实测 `text` 反而更差） |
 | Mixed data, best ratio | `max` | lzma2 extreme params + adaptive preprocessing |
 | Large archives (>64MiB), want speed | `max` | Auto-parallel solid groups, several times faster |
 | Many similar files, want speed | `best` | zstd-19 + trained dictionary |
@@ -97,6 +97,9 @@ Quick reference:
 - `best` = fast; in-process zstd-19 + trained dict, ~230MB RSS (vs ~90MB for `max`/`ultra` which shell out to xz)
 - `fast` = fastest
 
+> **`max` 的并行默认值**：可压缩数据 ≥16MiB 时默认切 4 组并行（`-j N` 可调，`-j 1` 恢复单流最高压缩率）。
+> 22.6MB Go 源码实测：单流 7.8s / 22.96% / 峰值 219MB → 并行 4.7s / 23.32% / 峰值 113MB（体积 +1.6%，仍小于 xz 同语料的 23.45%）。
+>
 > **`max` / `ultra` require the system `xz` command.** If missing, hcax falls back to the built-in
 > pure-Go lzma2: ratio degrades from 26.89% to 33.40% (archive ~24% larger) and a warning is printed
 > to stderr. If your `max` ratio is much worse than the tables here, run `which xz` first.
@@ -109,10 +112,11 @@ Quick reference:
 ### pack
 
 ```
-hcax pack <out.hcax> <file-or-dir...> [-m mode] [--exclude glob]... [-T]
+hcax pack <out.hcax> <file-or-dir...> [-m mode] [-j N] [--exclude glob]... [-T]
 ```
 
 - `-m fast|best|max|ultra|text` (default `best`)
+- `-j N` / `--threads N`: max 模式的并行组数（默认 NumCPU，最多 8；`-j 1` = 单流最高压缩率）
 - `--exclude <glob>`: repeatable. Matched against full path / path relative to pack root / any path
   segment. Excluded directories are skipped entirely (no traversal).
 - `-T` / `--precise-times`: store timestamps in nanoseconds (bumps archive to v10; old binaries

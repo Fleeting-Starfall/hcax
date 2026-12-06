@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strconv"
 )
 
 func usage() {
@@ -17,6 +18,7 @@ func usage() {
 	fmt.Println("  --exclude glob: repeatable glob match; excluded if full path / any path segment / basename matches;")
 	fmt.Println("                  matching directories are skipped entirely. e.g. --exclude .git --exclude '*.tmp'")
 	fmt.Println("  -T/--precise-times: store timestamps in nanoseconds (bumps archive to v10; old binaries cannot read)")
+	fmt.Println("  -j/--threads N: parallel groups for max on >=16MiB data (default: NumCPU, capped 8); -j 1 = single stream (best ratio)")
 	fmt.Println("  hcax unpack <in.hcax> <out-dir> [--verify]")
 	fmt.Println("  hcax extract <in.hcax> <out-dir> [file...] [--verify]")
 	fmt.Println("  hcax list <in.hcax> [-l]      # -l/--long: permissions + mtime + type stats")
@@ -41,6 +43,16 @@ func main() {
 			switch os.Args[i] {
 			case "-T", "--precise-times":
 				precise = true
+			case "-j", "--threads":
+				if i+1 >= len(os.Args) {
+					fatal("-j needs a thread count (1..8)")
+				}
+				n, err := strconv.Atoi(os.Args[i+1])
+				if err != nil || n < 1 {
+					fatal("-j needs a positive integer")
+				}
+				workerLimit = n
+				i++
 			case "-m":
 				// Without this check, `hcax pack out dir -m` panics with index out of range.
 				if i+1 >= len(os.Args) {

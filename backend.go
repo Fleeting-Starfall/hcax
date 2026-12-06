@@ -19,9 +19,28 @@ const storeThresholdPct = 100
 // Parallel groups cut the solid stream into independently compressed segments,
 // losing cross-segment redundancy -> slightly worse ratio. On small/medium corpora
 // ratio wins, so parallelism only kicks in when compressible data is large enough
-// (>=64MiB, where speed is the bottleneck).
+// (>=16MiB; `-j 1` forces single-stream), where speed starts to matter.
 
-const mmtMinBytes = 64 << 20
+const mmtMinBytes = 16 << 20
+
+// workerLimit is set by the CLI (-j/--threads); 0 means auto (NumCPU, capped).
+var workerLimit int
+
+// workers is the effective parallel group count: CLI value when set, otherwise
+// runtime.NumCPU() capped at 8 (more groups barely help and cost ratio).
+func workers() int {
+	n := workerLimit
+	if n <= 0 {
+		n = runtime.NumCPU()
+	}
+	if n > 8 {
+		n = 8
+	}
+	if n < 1 {
+		n = 1
+	}
+	return n
+}
 
 // zstd encodes per chunk (chunk cap chunkMax=256KiB); each chunk is EncodeAll'd
 // independently, so matches cannot cross chunks. The encoder window is therefore
@@ -465,12 +484,17 @@ func (b *backend) compressMT(chunks []*chunkMeta, solid io.ReaderAt, solidSize i
 	if len(comp) == 0 {
 		return nil
 	}
-	G := runtime.NumCPU()
-	if G > 8 {
-		G = 8
-	}
-	if G < 1 {
-		G = 1
+	G := workers()
+	if solidSize < 64<<20 {
+		// 16–64MiB: 4 groups is the sweet spot (about 1.7x on 8 cores for ~1.5%
+		// ratio); an explicit -j above 4 opts into more groups.
+		cap := 4
+		if workerLimit > cap {
+			cap = workerLimit
+		}
+		if G > cap {
+			G = cap
+		}
 	}
 	if len(comp) <= G {
 		return b.compress(concatChunksFile(comp, solid))
