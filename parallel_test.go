@@ -83,3 +83,9 @@ func TestCMParallelDecodeCorrupt(t *testing.T) {
 		t.Fatal("truncated CM frame decoded without error")
 	}
 }
+
+func TestDefaultMode(t *testing.T) {
+	if got := defaultMode(); got != "max" && got != "best" {
+		t.Fatalf("defaultMode() = %q, want max or best", got)
+	}
+}
