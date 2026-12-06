@@ -18,7 +18,7 @@ func usage() {
 	fmt.Println("  --exclude glob: repeatable glob match; excluded if full path / any path segment / basename matches;")
 	fmt.Println("                  matching directories are skipped entirely. e.g. --exclude .git --exclude '*.tmp'")
 	fmt.Println("  -T/--precise-times: store timestamps in nanoseconds (bumps archive to v10; old binaries cannot read)")
-	fmt.Println("  -j/--threads N: parallel groups for max on >=16MiB data (default: NumCPU, capped 8); -j 1 = single stream (best ratio)")
+	fmt.Println("  -j/--threads N: parallel groups for max on >=16MiB data (default: NumCPU, capped 8); -j 1 = single stream (best ratio); text -j N opts into parallel CM frames (ratio cost, decode stays serial)")
 	fmt.Println("  hcax unpack <in.hcax> <out-dir> [--verify]")
 	fmt.Println("  hcax extract <in.hcax> <out-dir> [file...] [--verify]")
 	fmt.Println("  hcax list <in.hcax> [-l]      # -l/--long: permissions + mtime + type stats")

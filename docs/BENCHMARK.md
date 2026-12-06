@@ -47,5 +47,8 @@ machine (±20%), so treat them as indicative.
   restores the single-stream ratio; `-j N` can raise the group count.
 - **zip**: 30–50% larger archives on text/code/JSON, ~2–8x faster; keep it for
   compatibility, use hcax when ratio matters.
+- **`text -j N`** (opt-in parallel CM frames): 9.8 MB man pages went from 32.3s
+  (17.60%) to 22.3s (18.34%, `-j 2`) / 16.6s (18.99%, `-j 4`) / 9.3s (19.95%, `-j 8`);
+  decoding is still serial. Default stays single-stream because the ratio loss is real.
 - **Small files**: per-archive metadata dominates (a 33 B file becomes 162 B); this is
   normal container overhead, not a compression bug.

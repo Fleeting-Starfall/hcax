@@ -214,17 +214,19 @@ const (
 	magic      = "HCAX"
 	trailerMag = "XACH"
 
-	// Reads v2~v12 for compatibility. When writing, avoid bumping versions whenever
+	// Reads v2~v13 for compatibility. When writing, avoid bumping versions whenever
 	// possible — each bump breaks older binaries:
 	//   plain archives write v8; symlinks write v9; setuid/setgid/sticky or post-2038
 	//   timestamps write v10; hard links write v11; row raster transforms (8/9) write
-	//   v12 — older binaries treat unknown transforms as errors, so reject at open time.
-	version   = 12
-	verCompat = 8
-	verLinks  = 9  // requires symlink entries
-	verExt    = 10 // requires extended time/permissions
-	verHard   = 11 // requires hard link entries
-	verRow    = 12 // requires row raster transforms (xform 8/9)
+	//   v12; parallel CM frames (text mode, -j > 1) write v13 — older binaries reject
+	//   the newer version at open time.
+	version    = 13
+	verCompat  = 8
+	verLinks   = 9  // requires symlink entries
+	verExt     = 10 // requires extended time/permissions
+	verHard    = 11 // requires hard link entries
+	verRow     = 12 // requires row raster transforms (xform 8/9)
+	verCMFrame = 13 // requires parallel CM frame format (2)
 
 	headerSize = 24 // v2 header length; v3+ is 32 (reads 8 more bytes of rawLen)
 
@@ -236,11 +238,14 @@ const (
 // Which version to write? Scan every entry: if any uses a feature that needs a newer
 // version, bump the whole container (there is one version number, not per-entry).
 // precise = user explicitly requested nanosecond timestamps (-T/--precise-times)
-func writeVer(files []fileEntry, precise bool) byte {
+func writeVer(files []fileEntry, precise bool, extras ...bool) byte {
 	if precise {
 		return verExt
 	}
 	v := byte(verCompat)
+	if len(extras) > 0 && extras[0] {
+		v = verCMFrame
+	}
 	for i := range files {
 		fe := &files[i]
 		if fe.isLink && v < verLinks {

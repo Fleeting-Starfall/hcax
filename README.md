@@ -97,7 +97,7 @@ Quick reference:
 - `best` = fast; in-process zstd-19 + trained dict, ~230MB RSS (vs ~90MB for `max`/`ultra` which shell out to xz)
 - `fast` = fastest
 
-> **`max` 的并行默认值**：可压缩数据 ≥16MiB 时默认切 4 组并行（`-j N` 可调，`-j 1` 恢复单流最高压缩率）。
+> **`max` 的并行默认值**：可压缩数据 ≥16MiB 时默认切 4 组并行（`-j N` 可调，`-j 1` 恢复单流最高压缩率）。`text -j N` 可把 CM 切帧并行（仅加快打包，解包仍串行；体积会变大，9.8MB 文本 -j 2 约 +4%，-j 4 约 +8%）。
 > 22.6MB Go 源码实测：单流 7.8s / 22.96% / 峰值 219MB → 并行 4.7s / 23.32% / 峰值 113MB（体积 +1.6%，仍小于 xz 同语料的 23.45%）。
 >
 > **`max` / `ultra` require the system `xz` command.** If missing, hcax falls back to the built-in
