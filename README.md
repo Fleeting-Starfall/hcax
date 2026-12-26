@@ -764,4 +764,4 @@ A: `hcax verify file.hcax`, or `--verify` during unpack.
 
 ## 10. License
 
-[MIT](LICENSE) — Copyright (c) 2026 Fleeting-Starfall
+[MIT + No Capture License (MITNC-1.1)](LICENSE) — Copyright (c) 2026 Fleeting-Starfall
