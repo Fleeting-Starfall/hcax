@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="286" viewBox="0 0 1020 286" role="img" aria-label="hcax terminal demo">
+<defs><radialGradient id="g" cx="30%" cy="0%" r="120%"><stop offset="0" stop-color="#161b22"/><stop offset="1" stop-color="#0d1117"/></radialGradient></defs>
+<rect width="1020" height="286" rx="12" fill="url(#g)" stroke="#30363d"/>
+<rect width="1020" height="38" rx="12" fill="#161b22"/><rect y="26" width="1020" height="12" fill="#161b22"/>
+<circle cx="22" cy="19" r="6" fill="#ff5f56"/><circle cx="42" cy="19" r="6" fill="#ffbd2e"/><circle cx="62" cy="19" r="6" fill="#27c93f"/>
+<text x="510.0" y="24" text-anchor="middle" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="13" fill="#8b949e">hcax — lossless archive tool</text>
+<text x="26" y="66" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
+<tspan fill="#3fb950">$ </tspan><tspan fill="#e6edf3">hcax pack backup.hcax src -m best</tspan>
+</text>
+<text x="26" y="90" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
+<tspan fill="#8b949e">packed: backup.hcax  raw 265640 B -&gt; 85779 B  ratio 32.29%  mode=best  chunks=23</tspan>
+</text>
+<text x="26" y="114" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
+<tspan fill="#3fb950">$ </tspan><tspan fill="#e6edf3">hcax verify backup.hcax</tspan>
+</text>
+<text x="26" y="138" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
+<tspan fill="#8b949e">verify OK: solid/raw stream hashes match; 24 entries / 23 chunks</tspan>
+</text>
+<text x="26" y="162" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
+<tspan fill="#3fb950">$ </tspan><tspan fill="#e6edf3">hcax unpack backup.hcax ./restore</tspan>
+</text>
+<text x="26" y="186" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
+<tspan fill="#8b949e">unpacked: 24 entries -&gt; ./restore  mode=best verify=false</tspan>
+</text>
+<text x="26" y="210" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
+<tspan fill="#3fb950">$ </tspan><tspan fill="#e6edf3">diff -r src restore/src &amp;&amp; echo "byte-identical"</tspan>
+</text>
+<text x="26" y="234" font-family="SFMono-Regular,Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
+<tspan fill="#3fb950">byte-identical</tspan>
+</text>
+</svg>

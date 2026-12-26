@@ -4,6 +4,20 @@
 > Higher ratio than **xz / 7z** on text/code/structured data (see §4 for measurements); dedicated optimization for uncompressed bitmaps.
 > **Lossless = byte-identical**: unpacked files match originals byte-for-byte (verified with `cmp`).
 
+[![Release](https://img.shields.io/github/v/release/Fleeting-Starfall/hcax?display_name=tag&sort=semver)](https://github.com/Fleeting-Starfall/hcax/releases)
+[![Go](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#)
+
+![hcax terminal demo: pack, verify, unpack, byte-identical](docs/demo.svg)
+
+**Highlights**
+
+- **Smaller on text and code**: on the 12.3 MB mixed corpus `max` gets **26.86%** vs `xz -9e` 28.00% and `7z -mx=9` 28.39%; `text` beats xz by 13–16% on prose/code (see [Benchmarks](#4-benchmarks)).
+- **CDC dedup + solid streams + context mixing**, with reversible preprocessing for uncompressed bitmaps (BMP/TGA/PNM).
+- **Safe by default**: path traversal and symlink-through-write blocked on unpack, corrupt archives fail cleanly, writes are atomic (temp file + rename).
+- **Pure Go, no cgo**: one binary, no runtime deps (`max`/`ultra` use system `xz` when present, otherwise fall back to built-in lzma2).
+
 ---
 
 ## Table of Contents
